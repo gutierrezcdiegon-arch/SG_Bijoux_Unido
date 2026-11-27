@@ -1,0 +1,134 @@
+"""Endpoints del Módulo 1: Autenticación y Usuarios (E-001 a E-010)."""
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_current_session_and_user
+from app.core.exceptions import ConflictError
+from app.infrastructure.database.session import get_db
+from app.models.m1_auth_users.user_session import UserSession
+from app.schemas.m1_auth_users import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.services.m1_auth_users import (
+    AuthenticationError,
+    authenticate_user,
+    register_client_account,
+)
+
+router = APIRouter(tags=["Módulo 1 - Autenticación y Usuarios"])
+
+
+@router.post(
+    "/api/v1/auth/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="E-001 Registrar cliente",
+)
+def register_client(
+    data: RegisterRequest,
+    db: Session = Depends(get_db),
+) -> UserResponse:
+    """SYS-FR-001 | Público | Registra cuenta de cliente en personas y usuario."""
+    try:
+        created = register_client_account(
+            db=db,
+            full_name=data.full_name,
+            email=str(data.email),
+            password=data.password,
+            phone=data.phone,
+            address=data.address,
+        )
+        return UserResponse(**created)
+    except ConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=exc.message,
+        ) from exc
+
+
+@router.post(
+    "/api/v1/auth/login",
+    response_model=TokenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="E-002 Iniciar sesión",
+)
+def login(
+    data: LoginRequest,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    """SYS-FR-002 | Público | Autentica usuario y devuelve token JWT."""
+    try:
+        access_token, expires_in = authenticate_user(
+            db=db,
+            email=str(data.email),
+            password=data.password,
+        )
+        return TokenResponse(
+            access_token=access_token,
+            expires_in=expires_in,
+        )
+    except AuthenticationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=exc.message,
+        ) from exc
+
+
+@router.post(
+    "/api/v1/auth/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="E-004 Cerrar sesión",
+)
+def logout(
+    session_and_user: tuple[UserSession, object] = Depends(get_current_session_and_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """SYS-FR-034 | Usuario autenticado | Revoca únicamente la sesión del token actual."""
+    session_record, _ = session_and_user
+    session_record.is_active = False
+    session_record.revoked_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/api/v1/auth/password-recovery", status_code=status.HTTP_200_OK, summary="E-003 Recuperar contraseña")
+def password_recovery() -> dict[str, str]:
+    """SYS-FR-003 | Público | Gestionar recuperación de clave en dos pasos."""
+    return {"endpoint": "E-003", "status": "pendiente_implementacion"}
+
+
+@router.get("/api/v1/clientes/me", status_code=status.HTTP_200_OK, summary="E-005 Consultar perfil propio")
+def get_my_client_profile() -> dict[str, str]:
+    """SYS-FR-004 | Cliente | Consultar datos personales del perfil propio del cliente autenticado."""
+    return {"endpoint": "E-005", "status": "pendiente_implementacion"}
+
+
+@router.patch("/api/v1/clientes/me", status_code=status.HTTP_200_OK, summary="E-006 Actualizar perfil propio")
+def update_my_client_profile() -> dict[str, str]:
+    """SYS-FR-004 | Cliente | Actualizar datos personales, dirección o contraseña del perfil propio."""
+    return {"endpoint": "E-006", "status": "pendiente_implementacion"}
+
+
+@router.get("/api/v1/usuarios", status_code=status.HTTP_200_OK, summary="E-007 Listar usuarios")
+def list_users() -> dict[str, str]:
+    """SYS-FR-020 | Administrador | Listar usuarios registrados con filtros opcionales."""
+    return {"endpoint": "E-007", "status": "pendiente_implementacion"}
+
+
+@router.patch("/api/v1/usuarios/{id}", status_code=status.HTTP_200_OK, summary="E-008 Actualizar usuario y rol")
+def update_user(id: int) -> dict[str, str]:
+    """SYS-FR-020 | Administrador | Actualizar información personal y asignar o cambiar rol."""
+    return {"endpoint": "E-008", "id": str(id), "status": "pendiente_implementacion"}
+
+
+@router.get("/api/v1/inicio", status_code=status.HTTP_200_OK, summary="E-009 Consultar inicio y novedades")
+def get_home_content() -> dict[str, str]:
+    """SYS-FR-021 | Público | Consultar contenido principal de inicio y novedades públicas."""
+    return {"endpoint": "E-009", "status": "pendiente_implementacion"}
+
+
+@router.patch("/api/v1/inicio", status_code=status.HTTP_200_OK, summary="E-010 Gestionar inicio y novedades")
+def update_home_content() -> dict[str, str]:
+    """SYS-FR-021 | Administrador; Vendedor | Actualizar sección principal de inicio y novedades."""
+    return {"endpoint": "E-010", "status": "pendiente_implementacion"}
